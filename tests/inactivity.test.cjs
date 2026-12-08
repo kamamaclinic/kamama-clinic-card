@@ -76,7 +76,7 @@ test("a recent debit restarts the waiting period",async()=>{
  await runner.run();assert.equal(runner.sent.length,0);
 });
 test("inactivity email states exact unused minutes and keeps the booking and personal-card links",()=>{
- const ctx={module:{exports:{}},require:()=>({}),process:{env:{BOOKING_URL:"https://booking.synthetic.test/",APP_BASE_URL:"https://cards.synthetic.test/"}}};
+ const ctx={module:{exports:{}},require:name=>name==='../lib/display-date'?require('../lib/display-date'):({}),process:{env:{BOOKING_URL:"https://booking.synthetic.test/",APP_BASE_URL:"https://cards.synthetic.test/"}}};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,"../api/card-email.js"),"utf8"),ctx);
  const mail=ctx.module.exports.cardMail(card,"inactivity");
  assert.ok(mail.text.includes("240 דקות"));assert.ok(mail.text.includes("https://booking.synthetic.test/"));
@@ -101,3 +101,4 @@ test("disabled notifications are silent while successes auto-dismiss and real er
  const cleanup=effects[0]();assert.equal(timers[0].delay,5000);timers[0].fn();assert.equal(notices.at(-1),"");cleanup();assert.deepEqual(cleared,[9]);
  hooks.emailNotice="לא ניתן לשלוח הודעת מייל כרגע.";assert.equal(effects[0](),undefined);assert.equal(timers.length,1);
 });
+
