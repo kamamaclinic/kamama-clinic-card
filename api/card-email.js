@@ -1,3 +1,4 @@
+const { displayDate } = require("../lib/display-date");
 const nodemailer = require("nodemailer");
 
 const REST = "/rest/v1";
@@ -79,14 +80,7 @@ function minutesToText(value) {
   return `${rest} דקות`;
 }
 
-function formatDate(date) {
-  if (!date) return "לא הוגדר";
-  return new Intl.DateTimeFormat("he-IL", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  }).format(new Date(`${date}T12:00:00`));
-}
+function formatDate(date) { return displayDate(date) || "לא הוגדר"; }
 
 function cardRemaining(card) {
   return Math.max(0, Number(card.total_minutes || 0) - Number(card.used_minutes || 0));
@@ -249,4 +243,5 @@ module.exports = {
   sendOnce,
   validEmail
 };
+
 

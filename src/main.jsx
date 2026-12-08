@@ -1,3 +1,4 @@
+import { displayDate } from './date-format.mjs'
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { supabase } from './supabaseClient'
@@ -165,7 +166,7 @@ function ClientCard({card, history=[], historyError='', onRetryHistory, emailEdi
         <div className="statsGrid">
           <Stat icon={ShieldCheck} label="מספר כרטיסייה" value={card.card_number ? `#${card.card_number}` : '—'} />
           <Stat icon={Clock} label="יתרה זמינה" value={minutesToText(remaining)} />
-          <Stat icon={ShieldCheck} label="בתוקף עד" value={card.expires_at || 'לא הוגדר'} />
+          <Stat icon={ShieldCheck} label="בתוקף עד" value={displayDate(card.expires_at) || 'לא הוגדר'} />
         </div>
 
         <div className="progressText">
@@ -196,7 +197,7 @@ function ClientCard({card, history=[], historyError='', onRetryHistory, emailEdi
         
         <div className="infoBox">
           <b>פרטים</b>
-          <p>נוסף בתאריך: {card.purchased_at || '—'}</p>
+          <p>נוסף בתאריך: {displayDate(card.purchased_at) || '—'}</p>
           <p>הערה: {card.note || '—'}</p>
         </div>
 
@@ -222,7 +223,7 @@ function ClientCard({card, history=[], historyError='', onRetryHistory, emailEdi
             <div className="histRow" key={x.id}>
               <div>
                 <b>{x.description || 'פעולה'}</b>
-                <small>{new Date(x.created_at).toLocaleDateString('he-IL')}</small>
+                <small>{displayDate(x.created_at)}</small>
               </div>
               <b className={x.minutes < 0 ? 'red' : x.minutes > 0 ? 'green' : ''} style={x.minutes === 0 ? {color:'#888'} : {}}>
                 {x.minutes > 0 ? '+' : ''}{x.minutes} דק׳
@@ -368,7 +369,7 @@ function ClientGiftPage({code}){
             <Stat
               icon={ShieldCheck}
               label="בתוקף עד"
-              value={gift.expiry_date || '—'}
+              value={displayDate(gift.expiry_date) || '—'}
             />
 
             <Stat
@@ -766,7 +767,7 @@ const status = cardStatus(c);
           <label>אימייל לעדכונים<input type="email" dir="ltr" value={selected.email||''} onChange={e=>updateClient({email:e.target.value})}/></label>
           <label>מספר כרטיסייה<input type="number" value={selected.card_number||''} onChange={e=>updateClient({card_number:Number(e.target.value)})}/></label>
           <label>דקות בכרטיסייה<input type="number" value={selected.total_minutes||0} onChange={e=>updateClient({total_minutes:Number(e.target.value)})}/></label>
-          <label>תוקף<input type="date" value={selected.expires_at||''} onChange={e=>updateClient({expires_at:e.target.value})}/></label>
+          <label>תוקף<input type="date" lang="he-IL" value={selected.expires_at||''} onChange={e=>updateClient({expires_at:e.target.value})}/></label>
         </div>
 
         <label>הערה<textarea value={selected.note||''} onChange={e=>updateClient({note:e.target.value})}/></label>
@@ -1107,7 +1108,7 @@ if(!session){
               <label>
                 תוקף
                 <input
-                  type="date"
+                  type="date" lang="he-IL"
                   value={selected.expiry_date||''}
                   onChange={e=>updateGift({
                     expiry_date:e.target.value
@@ -1193,4 +1194,5 @@ if(route.section === 'gift' && route.token){
   return <Admin/>
 }
 createRoot(document.getElementById('root')).render(<App />)
+
 
