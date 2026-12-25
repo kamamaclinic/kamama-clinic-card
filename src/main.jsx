@@ -443,7 +443,7 @@ function Login({onDone}){
   return <Shell><div className="clientWrap"><Card><div className="hero"><div className="pill"><Lock size={16}/> כניסת מנהל</div><h1>Kamama Clinic Card</h1><p>כניסה מאובטחת לניהול כרטיסיות.</p></div><form onSubmit={submit} className="content form"><input placeholder="אימייל" value={email} onChange={e=>setEmail(e.target.value)} /><input placeholder="סיסמה" type="password" value={password} onChange={e=>setPassword(e.target.value)} />{err && <p className="error">{err}</p>}<Button type="submit" disabled={loading}>{loading?'מתחבר...':'כניסה'}</Button></form></Card></div></Shell>
 }
 
-function NotificationSettings({onSavingChange=()=>{}}){
+function NotificationSettings({onSavingChange=()=>{},onExportBackup=()=>{},backupBusy=false,backupDisabled=false,backupNotice=''}){
   const [settings,setSettings]=useState(DEFAULT_NOTIFICATION_SETTINGS);
   const [loading,setLoading]=useState(true);
   const [ready,setReady]=useState(false);
@@ -483,17 +483,9 @@ function NotificationSettings({onSavingChange=()=>{}}){
     }finally{inFlight.current=false;setSaving(false);onSavingChange(false);}
   }
 
-  async function save(){
-    if(!ready || inFlight.current) return;
-    for(const field of ['card_expiry_days','gift_expiry_days','card_inactivity_months']){
-      if(!await persist(field,settings[field])) return;
-    }
-    setFailed(false);setStatus('כל השינויים נשמרו.');
-  }
-
   const earlyDays=Number(settings.card_half_year_days)||183;
   return <Card className="notificationSettings"><div className="content">
-    <div className="rowBetween"><div><h2><Bell size={19}/> הודעות ותזכורות</h2><p>הודעות נשלחות רק כשיש כתובת אימייל בכרטיסייה או בשובר. הסימונים נשמרים מיד; מספרים נשמרים ביציאה מהשדה.</p></div></div>
+    <div className="rowBetween"><div><h2><Settings size={19}/> הגדרות</h2><p>הודעות נשלחות רק כשיש כתובת אימייל בכרטיסייה או בשובר. הסימונים נשמרים מיד; מספרים נשמרים ביציאה מהשדה.</p></div></div>
     {loading && <p role="status">טוען את ההגדרות השמורות...</p>}
     {status && <p className={failed?'error':'hint'} role={failed?'alert':'status'}>{status}</p>}
     {!loading && !ready && <Button onClick={load} variant="outline">ניסיון טעינה נוסף</Button>}
@@ -516,13 +508,18 @@ function NotificationSettings({onSavingChange=()=>{}}){
         <label><input type="checkbox" checked={Boolean(settings.notify_gift_purchase)} disabled={saving} onChange={e=>persist('notify_gift_purchase',e.target.checked)}/> מייל רכישה עבור שובר מתנה</label>
         <label><input type="checkbox" checked={Boolean(settings.notify_card_transactions)} disabled={saving} onChange={e=>persist('notify_card_transactions',e.target.checked)}/> מייל על כל טעינה או גריעת זמן בכרטיסייה</label>
       </div>
-      <div className="actions"><Button onClick={save} variant="green" disabled={saving}><Settings size={16}/> {saving?'שומר...':'שמירת שינויים'}</Button></div>
     </>}
+    <section className="infoBox">
+      <h3>גיבוי נתונים</h3>
+      <p>הורדת עותק של הכרטיסיות, השוברים, היסטוריית הפעולות וההגדרות לשמירה במקום פרטי.</p>
+      <Button onClick={onExportBackup} variant="outline" disabled={backupDisabled}>{backupBusy?'מכין גיבוי…':'הורדת גיבוי'}</Button>
+      {backupNotice && <p className="hint" role="status">{backupNotice}</p>}
+    </section>
   </div></Card>
 }
 
 function AdminHeader({activePage,onSignOut,busy=false}){
-  const [showNotifications,setShowNotifications]=useState(false);
+  const [showSettings,setShowSettings]=useState(false);
   const [settingsSaving,setSettingsSaving]=useState(false);
   const [backupBusy,setBackupBusy]=useState(false);
   const [backupNotice,setBackupNotice]=useState('');
@@ -543,14 +540,12 @@ function AdminHeader({activePage,onSignOut,busy=false}){
         <nav className="actions adminNavigation" aria-label="תפריט ניהול">
           <button type="button" className={`btn ${activePage==='cards'?'':'outline'}`} aria-current={activePage==='cards'?'page':undefined} disabled={blocked} onClick={()=>navigate('/admin')}>כרטיסיות</button>
           <button type="button" className={`btn ${activePage==='gifts'?'':'outline'}`} aria-current={activePage==='gifts'?'page':undefined} disabled={blocked} onClick={()=>navigate('/admin/gifts')}>שוברי מתנה</button>
-          <button type="button" className="btn outline" aria-expanded={showNotifications} disabled={blocked} onClick={()=>{if(!savingRef.current)setShowNotifications(open=>!open)}}><Bell size={16}/> הודעות</button>
-          <Button onClick={exportBackup} variant="outline" disabled={blocked}>{backupBusy?'מכין גיבוי…':'הורדת גיבוי'}</Button>
+          <button type="button" className="btn outline" aria-expanded={showSettings} disabled={blocked} onClick={()=>{if(!savingRef.current)setShowSettings(open=>!open)}}><Settings size={16}/> הגדרות</button>
         </nav>
       </div>
       <Button onClick={()=>{if(!savingRef.current)onSignOut()}} variant="outline" disabled={blocked}><LogOut size={16}/> יציאה</Button>
     </header>
-    {backupNotice && <div className="notice" role="status">{backupNotice}</div>}
-    {showNotifications && <NotificationSettings onSavingChange={settingsBusy}/>}
+    {showSettings && <NotificationSettings onSavingChange={settingsBusy} onExportBackup={exportBackup} backupBusy={backupBusy} backupDisabled={blocked} backupNotice={backupNotice}/>}
   </>
 }
 
