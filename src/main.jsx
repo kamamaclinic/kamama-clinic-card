@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 import { Clock, Eye, Lock, LogOut, Minus, Plus, Search, ShieldCheck, Copy, Trash2, Gift, MessageCircle, Printer, CalendarClock, Phone, Globe, MapPin, CheckCircle2, Bell, Mail, Pencil, Settings } from 'lucide-react'
 import { motion } from 'framer-motion'
 import './styles.css'
+import { downloadCardBackup } from './card-backup.mjs'
 import { cardNotificationNotice, isTransientCardNotice } from './notification-notice.mjs'
 
 const CARD_SIZE = 300
@@ -501,6 +502,8 @@ function Admin(){
   const [query,setQuery]=useState('');
   const [showIndex,setShowIndex]=useState(false);
   const [savingTx,setSavingTx]=useState(false);
+  const [backupBusy,setBackupBusy]=useState(false);
+  const [backupNotice,setBackupNotice]=useState('');
   const txInFlight=useRef(false);
   const customMinutesInput=useRef(null);
   const [minutes,setMinutes]=useState('60');
@@ -553,6 +556,16 @@ function Admin(){
 
   if(loading) return <Shell><div className="center">טוען...</div></Shell>
   if(!session) return <Login onDone={check}/>
+
+  async function exportBackup(){
+    if(backupBusy) return;
+    setBackupBusy(true);setBackupNotice('');
+    try{
+      const counts=await downloadCardBackup(supabase);
+      setBackupNotice(`קובץ הגיבוי נשלח להורדה: ${counts.clients} כרטיסיות, ${counts.transactions} פעולות היסטוריה ו-${counts.gift_vouchers} שוברים. שמור אותו במקום פרטי.`);
+    }catch(error){setBackupNotice(error.message || 'יצירת הגיבוי נכשלה. לא בוצע שינוי בנתונים.');}
+    finally{setBackupBusy(false);}
+  }
 
   async function signOut(){ await supabase.auth.signOut(); setSession(null) }
 
@@ -739,6 +752,7 @@ async function updateClient(patch){
 <Button onClick={()=>window.location.href='/admin/gifts'} variant="outline">
   שוברי מתנה
 </Button>
+<Button onClick={exportBackup} variant="outline" disabled={backupBusy || savingTx}>{backupBusy ? 'מכין גיבוי…' : 'הורדת גיבוי'}</Button>
 <Button onClick={()=>setShowNotifications(!showNotifications)} variant="outline">
   <Bell size={16}/> הודעות
 </Button>
@@ -748,6 +762,7 @@ async function updateClient(patch){
   <Button onClick={signOut} variant="outline"><LogOut size={16}/> יציאה</Button>
 </header>
 
+    {backupNotice && <div className="notice" role="status">{backupNotice}</div>}
     {showNotifications && <NotificationSettings />}
     {emailNotice && <div className="notice">{emailNotice}</div>}
 
