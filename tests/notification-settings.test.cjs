@@ -67,8 +67,8 @@ test('numeric settings persist on blur and half-year is a separate noneditable e
  for(const value of ['',0,366,1.5])assert.throws(()=>f.api.normalizeNotificationValue('card_expiry_days',value));
  assert.throws(()=>f.api.normalizeNotificationValue('card_half_year_days',183));
 });
-test('both administration pages expose cards, gifts, messages and backup through the same header',async()=>{
- const f=await fixture();for(const activePage of ['cards','gifts']){const screen=await component('AdminHeader',f,{activePage,onSignOut(){}});const value=text(screen.tree);for(const label of ['כרטיסיות','שוברי מתנה','הודעות','הורדת גיבוי'])assert(value.includes(label));}
+test('both administration pages expose cards, gifts and settings; backup stays inside settings',async()=>{
+ const f=await fixture();for(const activePage of ['cards','gifts']){const screen=await component('AdminHeader',f,{activePage,onSignOut(){}});const value=text(screen.tree);for(const label of ['כרטיסיות','שוברי מתנה','הגדרות'])assert(value.includes(label));assert(!value.includes('הורדת גיבוי'));const toggle=nodes(screen.tree).find(n=>n.type==='button'&&n.props['aria-expanded']===false);toggle.props.onClick();assert(nodes(screen.render()).some(n=>typeof n.type==='function'&&n.type.name==='NotificationSettings')); }
 });
 test('navigation is blocked synchronously while a settings save is in progress',async()=>{
  const f=await fixture();const screen=await component('AdminHeader',f,{activePage:'cards',onSignOut(){}});const messages=nodes(screen.tree).find(n=>n.type==='button'&&n.props['aria-expanded']===false);messages.props.onClick();
