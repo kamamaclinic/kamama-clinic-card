@@ -1,5 +1,5 @@
 import { displayDate } from './date-format.mjs'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { supabase } from './supabaseClient'
 import { Clock, Eye, Lock, LogOut, Minus, Plus, Search, ShieldCheck, Copy, Trash2, Gift, MessageCircle, Printer, CalendarClock, Phone, Globe, MapPin, CheckCircle2, Bell, Mail, Pencil, Settings } from 'lucide-react'
@@ -499,6 +499,10 @@ function Admin(){
   const [showArchive,setShowArchive]=useState(false);
   const [selectedId,setSelectedId]=useState(null);
   const [query,setQuery]=useState('');
+  const [showIndex,setShowIndex]=useState(false);
+  const [savingTx,setSavingTx]=useState(false);
+  const txInFlight=useRef(false);
+  const customMinutesInput=useRef(null);
   const [minutes,setMinutes]=useState('60');
   const [desc,setDesc]=useState('טיפול');
   const [loading,setLoading]=useState(true);
@@ -518,6 +522,9 @@ function Admin(){
   )
 
   const displayedClients = showArchive ? archivedClients : clients;
+  const searchQuery = query.trim();
+  const matchingClients = displayedClients.filter(c=>`${c.name||''} ${c.phone||''} ${c.card_number||''}`.includes(searchQuery));
+  const visibleClients = searchQuery ? matchingClients : showIndex ? displayedClients : [];
 
   async function check(){
     const {data}=await supabase.auth.getSession();
@@ -612,14 +619,47 @@ async function updateClient(patch){
     await load();
   }
 
+  function applyMinutes(value, deduct=true){
+    const requested = Number(value);
+    if(!Number.isSafeInteger(requested) || requested <= 0){
+      alert('יש להזין מספר שלם וחיובי של דקות.');
+      return;
+    }
+    return addTx(deduct ? -requested : requested);
+  }
+
   async function addTx(amount){
-    if(!selected) return;
-    const newUsed = amount < 0 ? Math.min(selected.total_minutes, selected.used_minutes + Math.abs(amount)) : Math.max(0, selected.used_minutes - amount);
-    const {data:transaction} = await supabase.from('transactions').insert({client_id:selected.id, minutes:amount, description:desc}).select().single();
-    await supabase.from('clients').update({used_minutes:newUsed}).eq('id',selected.id);
-    if(transaction?.id) await notify('card-transaction',{id:selected.id,transactionId:transaction.id});
-    await load();
-    await loadAdminHistory(selected.id);
+    if(!selected || showArchive || txInFlight.current) return;
+    if(!Number.isSafeInteger(amount) || amount === 0){
+      alert('יש להזין מספר שלם וחיובי של דקות.');
+      return;
+    }
+    const remaining = Math.max(0, Number(selected.total_minutes) - Number(selected.used_minutes));
+    if(amount < 0 && Math.abs(amount) > remaining){
+      alert(`אין מספיק דקות בכרטיסייה. היתרה היא ${remaining} דקות.`);
+      return;
+    }
+    txInFlight.current = true;
+    try{
+      if(amount < 0 && !confirm(`אישור ניקוב כרטיסייה\n\nלקוח: ${selected.name || 'ללא שם'}\nכרטיסייה: #${selected.card_number || '—'}\nדקות לניקוב: ${Math.abs(amount)}\nיתרה נוכחית: ${remaining} דקות\nיתרה לאחר הניקוב: ${remaining - Math.abs(amount)} דקות\n\nלאשר את הניקוב?`)) return;
+      setSavingTx(true);
+      const newUsed = amount < 0 ? Number(selected.used_minutes) + Math.abs(amount) : Math.max(0, Number(selected.used_minutes) - amount);
+      const {data:transaction, error:transactionError} = await supabase.from('transactions').insert({client_id:selected.id, minutes:amount, description:desc}).select().single();
+      if(transactionError) throw transactionError;
+      const {error:updateError} = await supabase.from('clients').update({used_minutes:newUsed}).eq('id',selected.id);
+      if(updateError){
+        alert('הפעולה נרשמה בהיסטוריה, אך עדכון היתרה נכשל. יש לרענן ולבדוק את הכרטיסייה לפני ניסיון נוסף.');
+        return;
+      }
+      if(transaction?.id) await notify('card-transaction',{id:selected.id,transactionId:transaction.id});
+      await load();
+      await loadAdminHistory(selected.id);
+    }catch(error){
+      alert(error.message || 'לא ניתן לשמור את הפעולה כרגע. יש לבדוק את הכרטיסייה לפני ניסיון נוסף.');
+    }finally{
+      txInFlight.current = false;
+      setSavingTx(false);
+    }
   }
 
   async function quickCharge300(){
@@ -681,6 +721,8 @@ async function updateClient(patch){
   function toggleArchive(){
     setShowArchive(!showArchive);
     setSelectedId(null);
+    setQuery('');
+    setShowIndex(false);
   }
 
   return <Shell>
@@ -722,7 +764,14 @@ async function updateClient(patch){
 
         <div className="search"><Search size={16}/><input placeholder="חיפוש לפי שם / טלפון / מספר כרטיסייה" value={query} onChange={e=>setQuery(e.target.value)} /></div>
 
-        {displayedClients.filter(c=>`${c.name||''} ${c.phone||''} ${c.card_number||''}`.includes(query)).map(c=>{
+        <button type="button" className="cardIndexToggle" aria-expanded={showIndex} aria-controls="admin-card-index" onClick={()=>setShowIndex(open=>!open)}>
+          {showIndex ? 'סגירת האינדקס' : showArchive ? 'כל הכרטיסיות בארכיון' : 'כל הכרטיסיות'} ({displayedClients.length})
+          <span aria-hidden="true">{showIndex ? '▴' : '▾'}</span>
+        </button>
+        {!searchQuery && !showIndex && <p className="hint">חפש לקוח לניקוב, או פתח את אינדקס הכרטיסיות.</p>}
+        {searchQuery && <p className="hint" role="status">{matchingClients.length ? `נמצאו ${matchingClients.length} כרטיסיות` : 'לא נמצאו כרטיסיות מתאימות.'}</p>}
+        {(searchQuery || showIndex) && <div id="admin-card-index" className="adminCardIndex">
+        {visibleClients.map(c=>{
 const remaining = Math.max(0, c.total_minutes-c.used_minutes);
 const status = cardStatus(c);
 
@@ -734,6 +783,8 @@ const status = cardStatus(c);
 </div>
           </button>
         })}
+        {!searchQuery && !visibleClients.length && <p className="hint">אין כרטיסיות להצגה.</p>}
+        </div>}
       </div></Card>
 
       {selected ? <Card><div className="content">
@@ -773,18 +824,26 @@ const status = cardStatus(c);
         <label>הערה<textarea value={selected.note||''} onChange={e=>updateClient({note:e.target.value})}/></label>
 
         {!showArchive && <div className="charge">
-          <h3>טעינה / גריעת זמן</h3>
-          <Button onClick={quickCharge300} variant="green"><Plus size={16}/> חידוש כרטיסייה 300 דקות</Button>
-          <div className="chargeGrid">
-            <input type="number" min="1" value={minutes} onChange={e=>setMinutes(e.target.value.replace(/^0+(?=\d)/,''))}/>
-            <input value={desc} onChange={e=>setDesc(e.target.value)}/>
-            <Button onClick={()=>addTx(-Number(minutes))} variant="danger"><Minus size={16}/> גרע</Button>
-            <Button onClick={()=>addTx(Number(minutes))} variant="green"><Plus size={16}/> טען</Button>
+          <h3>ניקוב כרטיסייה</h3>
+          <label>תיאור הטיפול<input value={desc} onChange={e=>setDesc(e.target.value)} disabled={savingTx}/></label>
+          <div className="quickPunchActions" aria-label="ניקוב מהיר">
+            {[45,60,90,120].map(value=><Button key={value} onClick={()=>applyMinutes(value)} variant="danger" disabled={savingTx || value > Math.max(0, selected.total_minutes-selected.used_minutes)}><Minus size={16}/> {value} דקות</Button>)}
+            <Button onClick={()=>{customMinutesInput.current?.focus();customMinutesInput.current?.select()}} variant="outline" disabled={savingTx}>דקות אחרות</Button>
+          </div>
+          <div className="customPunchActions">
+            <label>מספר דקות לבחירה<input ref={customMinutesInput} type="number" min="1" step="1" value={minutes} disabled={savingTx} onChange={e=>setMinutes(e.target.value.replace(/^0+(?=\d)/,''))}/></label>
+            <Button onClick={()=>applyMinutes(minutes)} variant="danger" disabled={savingTx}><Minus size={16}/> ניקוב דקות</Button>
+          </div>
+          <p className="hint">כל ניקוב דורש אישור עם שם הלקוח והיתרה שתישאר.</p>
+          {savingTx && <p className="hint" role="status">שומר את הפעולה…</p>}
+          <div className="actions" style={{marginTop:'16px'}}>
+            <Button onClick={quickCharge300} variant="green" disabled={savingTx}><Plus size={16}/> חידוש כרטיסייה 300 דקות</Button>
+            <Button onClick={()=>applyMinutes(minutes, false)} variant="outline" disabled={savingTx}><Plus size={16}/> טעינת דקות לבחירה</Button>
           </div>
         </div>}
 
         <ClientCard card={selected} history={adminHistory} />
-      </div></Card> : <Card><div className="content">{showArchive ? 'בחר כרטיסייה מהארכיון.' : 'בחר כרטיסייה פעילה מהרשימה.'}</div></Card>}
+      </div></Card> : <Card><div className="content">{showArchive ? 'בחר כרטיסייה מהארכיון.' : 'חפש לקוח ובחר את הכרטיסייה שלו, או פתח את האינדקס.'}</div></Card>}
     </div>
   </Shell>
 }
@@ -1194,5 +1253,6 @@ if(route.section === 'gift' && route.token){
   return <Admin/>
 }
 createRoot(document.getElementById('root')).render(<App />)
+
 
 
