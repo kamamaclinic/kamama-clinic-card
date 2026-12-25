@@ -6,6 +6,7 @@ import { Clock, Eye, Lock, LogOut, Minus, Plus, Search, ShieldCheck, Copy, Trash
 import { motion } from 'framer-motion'
 import './styles.css'
 import { downloadCardBackup } from './card-backup.mjs'
+import { DEFAULT_NOTIFICATION_SETTINGS, loadNotificationSettings, normalizeNotificationValue, saveNotificationField } from './notification-settings.mjs'
 import { cardNotificationNotice, isTransientCardNotice } from './notification-notice.mjs'
 
 const CARD_SIZE = 300
@@ -442,54 +443,115 @@ function Login({onDone}){
   return <Shell><div className="clientWrap"><Card><div className="hero"><div className="pill"><Lock size={16}/> כניסת מנהל</div><h1>Kamama Clinic Card</h1><p>כניסה מאובטחת לניהול כרטיסיות.</p></div><form onSubmit={submit} className="content form"><input placeholder="אימייל" value={email} onChange={e=>setEmail(e.target.value)} /><input placeholder="סיסמה" type="password" value={password} onChange={e=>setPassword(e.target.value)} />{err && <p className="error">{err}</p>}<Button type="submit" disabled={loading}>{loading?'מתחבר...':'כניסה'}</Button></form></Card></div></Shell>
 }
 
-function NotificationSettings(){
-  const defaults = {
-    id:'main', card_half_year_days:183, card_expiry_days:30, gift_expiry_days:30,
-    notify_card_purchase:true, notify_gift_purchase:true, notify_card_transactions:false,
-    notify_card_inactivity:false, card_inactivity_months:2
-  };
-  const [settings,setSettings] = useState(defaults);
-  const [status,setStatus] = useState('');
+function NotificationSettings({onSavingChange=()=>{}}){
+  const [settings,setSettings]=useState(DEFAULT_NOTIFICATION_SETTINGS);
+  const [loading,setLoading]=useState(true);
+  const [ready,setReady]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [status,setStatus]=useState('');
+  const [failed,setFailed]=useState(false);
+  const saved=useRef(null);
+  const inFlight=useRef(false);
+  const mounted=useRef(true);
 
-  useEffect(()=>{
-    supabase.from('notification_settings').select('*').eq('id','main').maybeSingle()
-      .then(({data,error})=>{
-        if(error) setStatus('לא ניתן לטעון את הגדרות ההודעות כרגע.');
-        else if(data) setSettings({...defaults,...data});
-      });
-  },[]);
+  async function load(){
+    setLoading(true);setReady(false);setStatus('');setFailed(false);
+    try{
+      const value=await loadNotificationSettings(supabase);
+      if(mounted.current){saved.current=value;setSettings(value);setReady(true);}
+    }catch(error){if(mounted.current){setStatus(error.message);setFailed(true);}}
+    finally{if(mounted.current)setLoading(false);}
+  }
+  useEffect(()=>{mounted.current=true;load();return()=>{mounted.current=false}},[]);
 
-  async function save(){
-    setStatus('שומר...');
-    const payload = {
-      ...settings,
-      card_half_year_days:Math.max(1,Number(settings.card_half_year_days)||183),
-      card_expiry_days:Math.max(1,Number(settings.card_expiry_days)||30),
-      gift_expiry_days:Math.max(1,Number(settings.gift_expiry_days)||30),
-      card_inactivity_months:Math.min(24,Math.max(1,Math.trunc(Number(settings.card_inactivity_months)||2))),
-      updated_at:new Date().toISOString()
-    };
-    const {error} = await supabase.from('notification_settings').upsert(payload);
-    setStatus(error ? 'לא ניתן לשמור את ההגדרות כרגע.' : 'ההגדרות נשמרו.');
+  async function persist(field,value){
+    if(!ready || inFlight.current) return false;
+    let normalized;
+    try{normalized=normalizeNotificationValue(field,value);}
+    catch(error){setStatus(error.message);setFailed(true);setSettings(current=>({...current,[field]:saved.current[field]}));return false;}
+    if(normalized===saved.current[field]) return true;
+    inFlight.current=true;setSaving(true);onSavingChange(true);setFailed(false);setStatus('שומר...');
+    setSettings(current=>({...current,[field]:normalized}));
+    try{
+      const value=await saveNotificationField(supabase,field,normalized);
+      saved.current={...saved.current,[field]:value[field],updated_at:value.updated_at};
+      if(mounted.current){setSettings(current=>({...current,[field]:value[field]}));setStatus('השינוי נשמר אוטומטית.');}
+      return true;
+    }catch(error){
+      if(mounted.current){setSettings(current=>({...current,[field]:saved.current[field]}));setStatus(error.message);setFailed(true);}
+      return false;
+    }finally{inFlight.current=false;setSaving(false);onSavingChange(false);}
   }
 
+  async function save(){
+    if(!ready || inFlight.current) return;
+    for(const field of ['card_expiry_days','gift_expiry_days','card_inactivity_months']){
+      if(!await persist(field,settings[field])) return;
+    }
+    setFailed(false);setStatus('כל השינויים נשמרו.');
+  }
+
+  const earlyDays=Number(settings.card_half_year_days)||183;
   return <Card className="notificationSettings"><div className="content">
-    <div className="rowBetween"><div><h2><Bell size={19}/> הודעות ותזכורות</h2><p>הודעות נשלחות רק כאשר קיימת כתובת אימייל בכרטיסייה או בשובר.</p></div></div>
-    <div className="fields">
-      <label>תזכורת חצי שנה לפני תוקף כרטיסייה<input type="number" min="1" value={settings.card_half_year_days} onChange={e=>setSettings({...settings,card_half_year_days:e.target.value})}/></label>
-      <label>תזכורת לפני תוקף כרטיסייה<input type="number" min="1" value={settings.card_expiry_days} onChange={e=>setSettings({...settings,card_expiry_days:e.target.value})}/></label>
-      <label>תזכורת לפני תוקף שובר מתנה<input type="number" min="1" value={settings.gift_expiry_days} onChange={e=>setSettings({...settings,gift_expiry_days:e.target.value})}/></label>
-    </div>
-    <div className="notificationToggles">
-      <label><input type="checkbox" checked={Boolean(settings.notify_card_purchase)} onChange={e=>setSettings({...settings,notify_card_purchase:e.target.checked})}/> שליחת מייל בעת חידוש או רכישת כרטיסייה</label>
-      <label><input type="checkbox" checked={Boolean(settings.notify_gift_purchase)} onChange={e=>setSettings({...settings,notify_gift_purchase:e.target.checked})}/> שליחת מייל רכישה עבור שובר מתנה</label>
-      <label><input type="checkbox" checked={Boolean(settings.notify_card_inactivity)} onChange={e=>setSettings({...settings,notify_card_inactivity:e.target.checked})}/> תזכורת אוטומטית לאחר תקופה ללא טיפול</label>
-      <label>מספר חודשים מהטיפול האחרון<input type="number" min="1" max="24" step="1" disabled={!settings.notify_card_inactivity} value={settings.card_inactivity_months} onChange={e=>setSettings({...settings,card_inactivity_months:e.target.value})}/></label>
-      <p className="hint">תזכורת אחת לכל תקופה ללא טיפול, לפי גריעת הדקות האחרונה. נשלחת רק לכרטיסייה בתוקף עם יתרה וכתובת אימייל, וכוללת את יתרת הדקות וקישור לקביעת טיפול. חידוש כרטיסייה מתחיל את תקופת ההמתנה מחדש.</p>
-      <label><input type="checkbox" checked={Boolean(settings.notify_card_transactions)} onChange={e=>setSettings({...settings,notify_card_transactions:e.target.checked})}/> שליחת מייל על כל טעינה או גריעת זמן בכרטיסייה</label>
-    </div>
-    <div className="actions"><Button onClick={save} variant="green"><Settings size={16}/> שמירת הגדרות</Button>{status && <small className="hint">{status}</small>}</div>
+    <div className="rowBetween"><div><h2><Bell size={19}/> הודעות ותזכורות</h2><p>הודעות נשלחות רק כשיש כתובת אימייל בכרטיסייה או בשובר. הסימונים נשמרים מיד; מספרים נשמרים ביציאה מהשדה.</p></div></div>
+    {loading && <p role="status">טוען את ההגדרות השמורות...</p>}
+    {status && <p className={failed?'error':'hint'} role={failed?'alert':'status'}>{status}</p>}
+    {!loading && !ready && <Button onClick={load} variant="outline">ניסיון טעינה נוסף</Button>}
+    {ready && <>
+      <h3>תזכורות לפני פקיעת התוקף</h3>
+      <div className="infoBox"><b>תזכורת מוקדמת לכרטיסייה</b><p>{earlyDays===183?'כחצי שנה':`${earlyDays} ימים`} לפני פקיעת התוקף ({earlyDays} ימים). נשלחת רק כשנותרה יותר ממחצית הדקות בכרטיסייה.</p></div>
+      <div className="fields">
+        <label>תזכורת קרובה לכרטיסייה — ימים לפני הפקיעה<input type="number" min="1" max="365" step="1" value={settings.card_expiry_days} disabled={saving} onChange={e=>setSettings({...settings,card_expiry_days:e.target.value})} onBlur={e=>persist('card_expiry_days',e.target.value)}/></label>
+        <label>תזכורת לשובר מתנה — ימים לפני הפקיעה<input type="number" min="1" max="365" step="1" value={settings.gift_expiry_days} disabled={saving} onChange={e=>setSettings({...settings,gift_expiry_days:e.target.value})} onBlur={e=>persist('gift_expiry_days',e.target.value)}/></label>
+      </div>
+      <h3>תזכורת לאחר תקופה ללא טיפול</h3>
+      <div className="notificationToggles">
+        <label><input type="checkbox" checked={Boolean(settings.notify_card_inactivity)} disabled={saving} onChange={e=>persist('notify_card_inactivity',e.target.checked)}/> הפעלת תזכורת אוטומטית ללא טיפול</label>
+      </div>
+      <label>כמה חודשים מהטיפול האחרון?<input type="number" min="1" max="24" step="1" disabled={saving || !settings.notify_card_inactivity} value={settings.card_inactivity_months} onChange={e=>setSettings({...settings,card_inactivity_months:e.target.value})} onBlur={e=>persist('card_inactivity_months',e.target.value)}/></label>
+      <p className="hint">תזכורת אחת לכל תקופה ללא טיפול, לפי גריעת הדקות האחרונה. נשלחת רק לכרטיסייה בתוקף עם יתרה ואימייל, וכוללת את יתרת הדקות וקישור לקביעת טיפול. חידוש כרטיסייה מתחיל את התקופה מחדש.</p>
+      <h3>הודעות על פעולות</h3>
+      <div className="notificationToggles">
+        <label><input type="checkbox" checked={Boolean(settings.notify_card_purchase)} disabled={saving} onChange={e=>persist('notify_card_purchase',e.target.checked)}/> מייל בעת חידוש או רכישת כרטיסייה</label>
+        <label><input type="checkbox" checked={Boolean(settings.notify_gift_purchase)} disabled={saving} onChange={e=>persist('notify_gift_purchase',e.target.checked)}/> מייל רכישה עבור שובר מתנה</label>
+        <label><input type="checkbox" checked={Boolean(settings.notify_card_transactions)} disabled={saving} onChange={e=>persist('notify_card_transactions',e.target.checked)}/> מייל על כל טעינה או גריעת זמן בכרטיסייה</label>
+      </div>
+      <div className="actions"><Button onClick={save} variant="green" disabled={saving}><Settings size={16}/> {saving?'שומר...':'שמירת שינויים'}</Button></div>
+    </>}
   </div></Card>
+}
+
+function AdminHeader({activePage,onSignOut,busy=false}){
+  const [showNotifications,setShowNotifications]=useState(false);
+  const [settingsSaving,setSettingsSaving]=useState(false);
+  const [backupBusy,setBackupBusy]=useState(false);
+  const [backupNotice,setBackupNotice]=useState('');
+  const savingRef=useRef(false);
+  const blocked=busy||settingsSaving||backupBusy;
+  function settingsBusy(value){savingRef.current=value;setSettingsSaving(value);}
+  function navigate(path){if(!savingRef.current && !busy && !backupBusy)window.location.href=path;}
+  async function exportBackup(){
+    if(blocked || savingRef.current)return;
+    setBackupBusy(true);setBackupNotice('');
+    try{const counts=await downloadCardBackup(supabase);setBackupNotice(`קובץ הגיבוי נשלח להורדה: ${counts.clients} כרטיסיות, ${counts.transactions} פעולות היסטוריה ו-${counts.gift_vouchers} שוברים. שמור אותו במקום פרטי.`);}
+    catch(error){setBackupNotice(error.message||'יצירת הגיבוי נכשלה. לא בוצע שינוי בנתונים.');}
+    finally{setBackupBusy(false);}
+  }
+  return <>
+    <header className="top">
+      <div><div className="pill"><ShieldCheck size={16}/> אזור ניהול</div><h1>{activePage==='gifts'?'שוברי מתנה':'כרטיסיות טיפולים'}</h1>
+        <nav className="actions adminNavigation" aria-label="תפריט ניהול">
+          <button type="button" className={`btn ${activePage==='cards'?'':'outline'}`} aria-current={activePage==='cards'?'page':undefined} disabled={blocked} onClick={()=>navigate('/admin')}>כרטיסיות</button>
+          <button type="button" className={`btn ${activePage==='gifts'?'':'outline'}`} aria-current={activePage==='gifts'?'page':undefined} disabled={blocked} onClick={()=>navigate('/admin/gifts')}>שוברי מתנה</button>
+          <button type="button" className="btn outline" aria-expanded={showNotifications} disabled={blocked} onClick={()=>{if(!savingRef.current)setShowNotifications(open=>!open)}}><Bell size={16}/> הודעות</button>
+          <Button onClick={exportBackup} variant="outline" disabled={blocked}>{backupBusy?'מכין גיבוי…':'הורדת גיבוי'}</Button>
+        </nav>
+      </div>
+      <Button onClick={()=>{if(!savingRef.current)onSignOut()}} variant="outline" disabled={blocked}><LogOut size={16}/> יציאה</Button>
+    </header>
+    {backupNotice && <div className="notice" role="status">{backupNotice}</div>}
+    {showNotifications && <NotificationSettings onSavingChange={settingsBusy}/>}
+  </>
 }
 
 function Admin(){
@@ -502,14 +564,11 @@ function Admin(){
   const [query,setQuery]=useState('');
   const [showIndex,setShowIndex]=useState(false);
   const [savingTx,setSavingTx]=useState(false);
-  const [backupBusy,setBackupBusy]=useState(false);
-  const [backupNotice,setBackupNotice]=useState('');
   const txInFlight=useRef(false);
   const customMinutesInput=useRef(null);
   const [minutes,setMinutes]=useState('60');
   const [desc,setDesc]=useState('טיפול');
   const [loading,setLoading]=useState(true);
-  const [showNotifications,setShowNotifications]=useState(false);
   const [emailNotice,setEmailNotice]=useState('');
   useEffect(()=>{
     if(!isTransientCardNotice(emailNotice)) return;
@@ -556,16 +615,6 @@ function Admin(){
 
   if(loading) return <Shell><div className="center">טוען...</div></Shell>
   if(!session) return <Login onDone={check}/>
-
-  async function exportBackup(){
-    if(backupBusy) return;
-    setBackupBusy(true);setBackupNotice('');
-    try{
-      const counts=await downloadCardBackup(supabase);
-      setBackupNotice(`קובץ הגיבוי נשלח להורדה: ${counts.clients} כרטיסיות, ${counts.transactions} פעולות היסטוריה ו-${counts.gift_vouchers} שוברים. שמור אותו במקום פרטי.`);
-    }catch(error){setBackupNotice(error.message || 'יצירת הגיבוי נכשלה. לא בוצע שינוי בנתונים.');}
-    finally{setBackupBusy(false);}
-  }
 
   async function signOut(){ await supabase.auth.signOut(); setSession(null) }
 
@@ -739,31 +788,8 @@ async function updateClient(patch){
   }
 
   return <Shell>
-<header className="top">
-  <div>
-    <div className="pill"><ShieldCheck size={16}/> אזור ניהול</div>
-    <h1>כרטיסיות טיפולים</h1>
+<AdminHeader activePage="cards" onSignOut={signOut} busy={savingTx}/>
 
-    <div className="actions" style={{marginTop:'12px'}}>
-<Button onClick={()=>window.location.href='/admin'}>
-  כרטיסיות
-</Button>
-
-<Button onClick={()=>window.location.href='/admin/gifts'} variant="outline">
-  שוברי מתנה
-</Button>
-<Button onClick={exportBackup} variant="outline" disabled={backupBusy || savingTx}>{backupBusy ? 'מכין גיבוי…' : 'הורדת גיבוי'}</Button>
-<Button onClick={()=>setShowNotifications(!showNotifications)} variant="outline">
-  <Bell size={16}/> הודעות
-</Button>
-    </div>
-  </div>
-
-  <Button onClick={signOut} variant="outline"><LogOut size={16}/> יציאה</Button>
-</header>
-
-    {backupNotice && <div className="notice" role="status">{backupNotice}</div>}
-    {showNotifications && <NotificationSettings />}
     {emailNotice && <div className="notice">{emailNotice}</div>}
 
     <div className="adminGrid">
@@ -996,30 +1022,7 @@ if(!session){
 
   return <Shell>
 
-    <header className="top">
-      <div>
-        <div className="pill">
-          <Gift size={16}/> שוברי מתנה
-        </div>
-
-<h1 style={{marginBottom:'6px'}}>שוברי מתנה</h1>
-
-        <div className="actions" style={{marginTop:'12px'}}>
-<Button onClick={()=>window.location.href='/admin'} variant="outline">
-  כרטיסיות
-</Button>
-
-<Button>
-  שוברי מתנה
-</Button>
-        </div>
-</div>
-
-<Button onClick={signOut} variant="outline">
-  <LogOut size={16}/> יציאה
-</Button>
-
-</header>
+    <AdminHeader activePage="gifts" onSignOut={signOut}/>
 
     {emailNotice && <div className="notice">{emailNotice}</div>}
 
