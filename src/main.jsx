@@ -646,6 +646,7 @@ async function updateClient(patch){
 }
 
   async function createClient(){
+    if(!confirm('ליצור כרטיסייה חדשה?')) return;
     const now = new Date().toISOString();
     const {data}=await supabase.from('clients').insert({name:'מטופל חדש', used_minutes:0, current_cycle_started_at: now}).select().single();
     await load();
@@ -928,6 +929,7 @@ useEffect(()=>{
 },[]);
 
   async function createGift(){
+    if(!confirm('ליצור שובר מתנה חדש?')) return;
     const today = new Date().toISOString().slice(0,10);
 
     const {data}=await supabase
