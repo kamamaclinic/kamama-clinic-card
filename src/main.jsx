@@ -1,4 +1,5 @@
 import { displayDate } from './date-format.mjs'
+import DateInput from './DateInput.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { supabase } from './supabaseClient'
@@ -855,7 +856,7 @@ const status = cardStatus(c);
           <label>אימייל לעדכונים<input type="email" dir="ltr" value={selected.email||''} onChange={e=>updateClient({email:e.target.value})}/></label>
           <label>מספר כרטיסייה<input type="number" value={selected.card_number||''} onChange={e=>updateClient({card_number:Number(e.target.value)})}/></label>
           <label>דקות בכרטיסייה<input type="number" value={selected.total_minutes||0} onChange={e=>updateClient({total_minutes:Number(e.target.value)})}/></label>
-          <label>תוקף<input type="date" lang="he-IL" value={selected.expires_at||''} onChange={e=>updateClient({expires_at:e.target.value})}/></label>
+          <label>תוקף<DateInput key={selected.id} value={selected.expires_at} onChange={value=>updateClient({expires_at:value||null})}/></label>
         </div>
 
         <label>הערה<textarea value={selected.note||''} onChange={e=>updateClient({note:e.target.value})}/></label>
@@ -1181,13 +1182,7 @@ if(!session){
 
               <label>
                 תוקף
-                <input
-                  type="date" lang="he-IL"
-                  value={selected.expiry_date||''}
-                  onChange={e=>updateGift({
-                    expiry_date:e.target.value
-                  })}
-                />
+                <DateInput key={selected.id} value={selected.expiry_date} onChange={value=>updateGift({expiry_date:value||null})}/>
               </label>
 
             </div>
@@ -1268,6 +1263,7 @@ if(route.section === 'gift' && route.token){
   return <Admin/>
 }
 createRoot(document.getElementById('root')).render(<App />)
+
 
 
 

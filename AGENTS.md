@@ -33,3 +33,8 @@ when the data/schema changed or no verified backup exists.
   scheduled backups, full infrastructure recovery or zero data loss unless proven.
 
 No changes to customer-facing cards or URLs unless Yaniv explicitly requests them.
+
+
+Display dates as DD.MM.YYYY in every UI language. Use DateInput for editable
+dates so browser locale cannot switch their visible order; keep database and
+API values as YYYY-MM-DD. Never migrate stored dates for a presentation change.
