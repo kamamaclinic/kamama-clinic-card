@@ -28,7 +28,7 @@ export default function DateInput({value,onChange}){
   }
   return <div className="israeliDateField">
     <div className="israeliDateControl" dir="ltr">
-      <input ref={text} type="text" inputMode="numeric" autoComplete="off" placeholder="DD.MM.YYYY" maxLength={10}
+      <input ref={text} type="text" inputMode="decimal" autoComplete="off" placeholder="DD.MM.YYYY" maxLength={10}
         aria-label="תאריך בפורמט יום.חודש.שנה" aria-invalid={Boolean(error)} value={draft}
         onChange={e=>{setDraft(e.target.value);setError('');text.current?.setCustomValidity('')}}
         onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}if(e.key==='Escape'){setDraft(displayDate(value));setError('');text.current?.setCustomValidity('')}}}/>
