@@ -16,4 +16,15 @@ function displayDateTime(value, options = {}) {
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: options.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
   return `${displayDate(date, options)} ${time}`;
 }
-export { displayDate, displayDateTime };
+function parseDisplayDate(value) {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(value || '').trim());
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2]}-${match[1]}`;
+  const date = new Date(`${iso}T12:00:00Z`);
+  return Number(match[3]) >= 1 && Number.isFinite(date.getTime()) &&
+    date.getUTCFullYear() === Number(match[3]) && date.getUTCMonth() + 1 === Number(match[2]) &&
+    date.getUTCDate() === Number(match[1]) ? iso : null;
+}
+
+export { displayDate, displayDateTime, parseDisplayDate };
+

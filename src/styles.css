@@ -22,3 +22,5 @@
 @media(max-width:850px){.quickPunchActions .btn{flex:1 1 100px}.customPunchActions .btn{width:100%;justify-content:center}}
 
 .adminNavigation{margin-top:12px}.notificationSettings h3{margin:22px 0 10px}.notificationSettings .infoBox p{margin-bottom:0}.notificationSettings .fields label{line-height:1.6}
+
+.israeliDateField{margin-top:6px}.israeliDateControl{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}.israeliDateControl>input[type=text]{margin-top:0;direction:ltr;text-align:left;font-variant-numeric:tabular-nums}.israeliDatePickerButton{border:1px solid #cbd5e1;border-radius:16px;background:#fff;min-width:42px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}.israeliDateControl>.israeliDateNative{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;padding:0;margin:0;border:0}
