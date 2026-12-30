@@ -1,15 +1,29 @@
 # Kamama cards: data preservation and release rules
 
-Yaniv requires a verified, durably saved backup covering the current data before
-production-affecting actions, including deployment and schema/data changes.
-Updated instruction: if ALL business data and recoverable schema are unchanged
-since an existing verified durable backup, reuse it. Create a NEW backup only
-when the data/schema changed or no verified backup exists.
+Yaniv's latest instruction (30.12.2026) replaces the former backup-before-every-
+deployment rule. Classify the change by its actual write paths and side effects.
 
+- Pure CSS, text, layout, localization and documentation changes do NOT require
+  a full production data export or backup comparison, provided stored values,
+  form payloads, writes, tokens, links, balances and notifications cannot change.
+- Require a current verified durable backup before changes that can affect
+  persisted data or schema, IDs, tokens, links, balances, transactions,
+  notification queues or reminder/sync behavior. A frontend change that alters
+  writes or submitted values counts as data-affecting.
+- For data-affecting changes and independent scheduled backups, follow the
+  procedure below. If ALL business data and recoverable schema match an existing
+  verified durable backup, reuse it. Create a new backup only on content changes
+  or when no verified backup exists.
+- Independent scheduled backup checks run on the 1st and 15th of each month
+  (Asia/Jerusalem), covering cards/gifts, booking data and future clinic events.
+  Scheduling is not proof of a successful backup: require capture validation and
+  durable-save receipts and report failures.
+- GitHub retains code history. Record pre-change and released commit SHAs for
+  reviewed code rollback; code history is not a data backup.
 - Read-only inspection and local edits/tests do not require a production backup.
-- Immediately before each production mutation, export a consistent snapshot of
-  all five business tables using `public.export_card_backup()` under the actual
-  owner's authenticated identity, or the equivalent read-only snapshot query.
+- When a data backup is required, export a consistent snapshot of all five
+  business tables using public.export_card_backup() under the actual owner's
+  authenticated identity, or the equivalent read-only snapshot query.
 - Compare ALL rows and columns and recoverable schema with the saved snapshot;
   row counts or timestamps alone do not establish that data is unchanged. Ignore
   only export capture timestamps when comparing. Validate unique IDs and links.
